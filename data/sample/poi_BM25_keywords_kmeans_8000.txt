@@ -1,0 +1,5 @@
+Corner Market,Retail,West	35	20	0
+Library,Education,West	70	75	2
+Metro Entrance,Transit,East	55	110	3
+Clinic,Health,East	20	135	4
+Cafe,Food,East	75	160	5

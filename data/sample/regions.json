@@ -1,0 +1,18 @@
+{
+  "10": {
+    "polygon_xy_m": [[0,0], [100,0], [100,100], [0,100], [0,0]],
+    "original_pois": [0,1,2],
+    "initial_pois": [0,2],
+    "population": 2100,
+    "house_price": 3200,
+    "gdp": 15
+  },
+  "20": {
+    "polygon_xy_m": [[100,0], [200,0], [200,100], [100,100], [100,0]],
+    "original_pois": [3,4,5],
+    "initial_pois": [3,4,5],
+    "population": 1700,
+    "house_price": 2800,
+    "gdp": 11
+  }
+}
