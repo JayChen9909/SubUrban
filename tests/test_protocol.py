@@ -15,6 +15,7 @@ from evaluate import read_split, align, evaluate
 from model.SubUrban_model import (
     evaluate_repeat_5fold,
     make_region_split,
+    mixed_task_score,
     sample_hard_selection,
     compute_region_representation_avg,
 )
@@ -63,6 +64,18 @@ class ProtocolTests(unittest.TestCase):
             "--cem_samples": "30",
         }.items():
             self.assertEqual(args[args.index(flag) + 1], value)
+
+    def test_joint_policy(self):
+        for city in ("Beijing", "Shanghai"):
+            args = commands(city, "joint", "split.json", False, False)
+            weights = {
+                task + "_r2": float(args[args.index("--" + task + "_weight") + 1])
+                for task in ("population", "housing", "gdp")
+            }
+            self.assertEqual(list(weights.values()), [1 / 3] * 3)
+            scores = dict(population_r2=0.6, housing_r2=-0.1, gdp_r2=0.4)
+            self.assertAlmostEqual(mixed_task_score(scores, weights), 0.3)
+            self.assertEqual(args[args.index("--test_rounds") + 1], "10")
 
     def test_reward_model(self):
         args = commands("Shanghai", "housing", "split.json", False, False, reward_model="rf")

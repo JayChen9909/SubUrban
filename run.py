@@ -58,7 +58,8 @@ def commands(city, task, split, offline, smoke, reward_model="mlp"):
     ]
     if city in ("Beijing", "Shanghai"):
         for key in TASKS:
-            args += ["--" + key + "_weight", "1" if key == task else "0"]
+            weight = str(1 / len(TASKS)) if task == "joint" else str(int(key == task))
+            args += ["--" + key + "_weight", weight]
     if offline or smoke:
         args.append("--disable_llm")
     return args
@@ -67,7 +68,10 @@ def commands(city, task, split, offline, smoke, reward_model="mlp"):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--city", choices=CODES, required=True)
-    p.add_argument("--task", choices=TASKS, required=True)
+    p.add_argument(
+        "--task", choices=(*TASKS, "joint"), required=True,
+        help="Use joint in Beijing or Shanghai to train one policy with equal task weights.",
+    )
     p.add_argument("--output", type=Path, required=True, help="New directory, one per run")
     p.add_argument(
         "--reward-model", choices=("mlp", "rf"), default="mlp",
@@ -103,7 +107,9 @@ def main():
         PYTHONHASHSEED="42",
     )
     cmd = commands(args.city, args.task, split, args.disable_llm, args.smoke, args.reward_model)
+    targets = TASKS if args.task == "joint" else (args.task,)
     config = dict(
+        evaluation_tasks=targets,
         city=args.city,
         task=args.task,
         reward_model=args.reward_model,
@@ -118,26 +124,29 @@ def main():
     if len(files) != 1:
         raise RuntimeError(f"Expected one embedding file, found {len(files)}")
     scale = "1000" if args.city == "Singapore" else "1"
-    subprocess.run(
-        [
-            sys.executable,
-            str(ROOT / "evaluate.py"),
-            "--embeddings",
-            str(files[0]),
-            "--labels",
-            str(inputs(root, args.city)[1]),
-            "--label-scale",
-            scale,
-            "--task",
-            args.task,
-            "--split",
-            str(split),
-            "--output",
-            str(out / "metrics.json"),
-        ],
-        check=True,
-        env=env,
-    )
+    for target in targets:
+        filename = f"metrics_{target}.json" if args.task == "joint" else "metrics.json"
+        print(f"Downstream MLP evaluation: {target}", flush=True)
+        subprocess.run(
+            [
+                sys.executable,
+                str(ROOT / "evaluate.py"),
+                "--embeddings",
+                str(files[0]),
+                "--labels",
+                str(inputs(root, args.city)[1]),
+                "--label-scale",
+                scale,
+                "--task",
+                target,
+                "--split",
+                str(split),
+                "--output",
+                str(out / filename),
+            ],
+            check=True,
+            env=env,
+        )
 
 
 if __name__ == "__main__":

@@ -30,7 +30,20 @@ bash scripts/prepare.sh Beijing
 
 ## 3. Train and evaluate
 
-Train a separate policy for each city and task. For the paper's Beijing and Shanghai runs, use MLP feedback in Beijing and random forest feedback in Shanghai.
+Use a fresh output directory for each run. `--reward-model` selects the regressor for CEM and RL feedback (`mlp` by default, or `rf`). The downstream predictor is always an MLP.
+
+### Joint training with a shared region embedding
+
+For Beijing or Shanghai, `--task joint` averages the three cross-validated R² scores with equal weights. One frozen policy expands each context for ten steps. Mean pooling produces one vector per region, shared by all three predictors. Each task has its own `metrics_<task>.json`.
+
+```bash
+python run.py --city Beijing --task joint --output outputs/bj-joint
+python run.py --city Shanghai --task joint --output outputs/sh-joint
+```
+
+### Reproduce the main tables
+
+The main tables use one policy per target, with MLP feedback in Beijing and random forest feedback in Shanghai. Separate policies also let you compare which POI categories each target selects.
 
 ```bash
 for task in population housing gdp; do
@@ -39,15 +52,8 @@ for task in population housing gdp; do
 done
 ```
 
-`--reward-model` defaults to `mlp` and controls only the CEM and RL feedback. Both settings use an MLP for downstream evaluation.
+For Singapore and NYC, use `--task population`. Add `--disable-llm` for the unguided CEM ablation.
 
-Use a new output directory for each run. With prepared inputs, add `--disable-llm` for the unguided CEM ablation.
-
-| `--city` | `--task` |
-| --- | --- |
-| `Beijing`, `Shanghai` | `population`, `housing`, `gdp` |
-| `Singapore`, `NYC` | `population` |
-
-Each run uses the [fixed 10%/90% split](splits/). See `config.json` for the run settings and `metrics.json` for MAE, RMSE and R² over five folds and five seeds.
+Each run uses the [fixed 10%/90% split](splits/). See `config.json` for the run settings and the metrics files (`metrics.json` for a single target) for MAE, RMSE and R² over five folds and five seeds.
 
 [Singapore GDP using population embeddings](data/README.md#singapore-gdp-transfer) · [Baseline evaluation](baselines/README.md)
