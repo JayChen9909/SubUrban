@@ -22,7 +22,6 @@ from torch_geometric.utils import subgraph
 from torch_geometric.nn import GATConv, global_mean_pool
 from shapely.prepared import prep
 
-from sklearn.ensemble import RandomForestRegressor
 from sklearn.neural_network import MLPRegressor
 from sklearn.preprocessing import StandardScaler
 from sklearn.compose import TransformedTargetRegressor
@@ -300,33 +299,7 @@ def evaluate_mlp_5fold_single(embeddings, labels, random_state=42):
     return tuple(np.mean(metrics, axis=0))
 
 
-def evaluate_rf_5fold_single(embeddings, labels, random_state=42):
-    """Historical Shanghai feedback: vary the folds, keep the forest seed fixed."""
-    X, y = np.asarray(embeddings), np.asarray(labels)
-    if len(y) < 10:
-        return (float("nan"),) * 3
-    if len(X) != len(y) or not np.isfinite(X).all() or not np.isfinite(y).all():
-        raise ValueError("RF feedback requires aligned finite labels and features")
-    metrics = []
-    cv = KFold(n_splits=5, shuffle=True, random_state=random_state)
-    for train, test in cv.split(X):
-        model = RandomForestRegressor(
-            n_estimators=100, random_state=42, n_jobs=int(os.environ.get("SUBURBAN_RF_JOBS", "1"))
-        )
-        model.fit(X[train], y[train])
-        pred = model.predict(X[test])
-        metrics.append(
-            (
-                r2_score(y[test], pred),
-                mean_absolute_error(y[test], pred),
-                np.sqrt(mean_squared_error(y[test], pred)),
-            )
-        )
-    return tuple(np.mean(metrics, axis=0))
-
-
-def evaluate_repeat_5fold(embeddings, labels, repeats=5, reward_model="mlp"):
-    score = {"mlp": evaluate_mlp_5fold_single, "rf": evaluate_rf_5fold_single}[reward_model]
+def evaluate_mlp_repeat_5fold(embeddings, labels, repeats=5):
     # If not enough samples, return NaN for all metrics
     if len(labels) < 2:
         return {
@@ -342,7 +315,7 @@ def evaluate_repeat_5fold(embeddings, labels, repeats=5, reward_model="mlp"):
     rmse_list = []
 
     for i in range(repeats):
-        r2, mae, rmse = score(embeddings, labels, random_state=i)
+        r2, mae, rmse = evaluate_mlp_5fold_single(embeddings, labels, random_state=i)
         r2_list.append(r2)
         mae_list.append(mae)
         rmse_list.append(rmse)
@@ -1386,7 +1359,6 @@ def optimize_category_weights_with_cem_city_adaptive(
     rl_topk=10,
     llm_type=None,
     llm_instruct=True,
-    reward_model="mlp",
 ):
 
     # Determine if city uses single-task (population only) or triple-task reward
@@ -1416,7 +1388,6 @@ def optimize_category_weights_with_cem_city_adaptive(
             rl_topk,
             llm_type,
             llm_instruct,
-            reward_model=reward_model,
         )
     else:
         print(
@@ -1445,7 +1416,6 @@ def optimize_category_weights_with_cem_city_adaptive(
             rl_topk,
             llm_type,
             llm_instruct,
-            reward_model=reward_model,
         )
 
 
@@ -1469,7 +1439,6 @@ def optimize_category_weights_with_cem_single_task(
     rl_topk=10,
     llm_type=None,
     llm_instruct=True,
-    reward_model="mlp",
 ):
     validate_region_roles(subgraphs, train_ids, "training")
     start_time = time.time()
@@ -1571,7 +1540,6 @@ def optimize_category_weights_with_cem_single_task(
                 category_weights=category_weights,
                 poi_categories=poi_categories,
                 city=city,
-                reward_model=reward_model,
             )
 
             population_r2 = mixed_task_score(population_results, {"population_r2": 1.0})
@@ -1645,7 +1613,6 @@ def optimize_category_weights_with_cem_single_task(
             category_weights=best_category_weights,
             poi_categories=poi_categories,
             city=city,
-            reward_model=reward_model,
         )
 
         print("Top 10 category weights from historical best sample:")
@@ -1735,7 +1702,6 @@ def optimize_category_weights_with_cem_single_task(
         category_weights=optimized_weights,
         poi_categories=poi_categories,
         city=city,
-        reward_model=reward_model,
     )
 
     print("Results using weights from the last completed CEM iteration:")
@@ -1817,7 +1783,6 @@ def optimize_category_weights_with_cem_triple_task(
     rl_topk=10,
     llm_type=None,
     llm_instruct=True,
-    reward_model="mlp",
 ):
     validate_region_roles(subgraphs, train_ids, "training")
     start_time = time.time()
@@ -1939,7 +1904,6 @@ def optimize_category_weights_with_cem_triple_task(
                 use_weights=True,
                 category_weights=category_weights,
                 poi_categories=poi_categories,
-                reward_model=reward_model,
             )
 
             population_r2 = triple_task_results["population_r2"]
@@ -2033,7 +1997,6 @@ def optimize_category_weights_with_cem_triple_task(
             use_weights=True,
             category_weights=best_category_weights,
             poi_categories=poi_categories,
-            reward_model=reward_model,
         )
 
         print("Top 10 category weights from historical best sample:")
@@ -2130,7 +2093,6 @@ def optimize_category_weights_with_cem_triple_task(
         use_weights=True,
         category_weights=optimized_weights,
         poi_categories=poi_categories,
-        reward_model=reward_model,
     )
 
     print("Results using weights from the last completed CEM iteration:")
@@ -2205,7 +2167,6 @@ def train_rl_rounds_with_city_adaptive_weights(
     w2=1,
     early_rounds=7,
     threshold_strategy="dynamic_adaptive",
-    reward_model="mlp",
 ):
 
     # Determine if city uses single-task or triple-task evaluation
@@ -2233,7 +2194,6 @@ def train_rl_rounds_with_city_adaptive_weights(
             early_rounds,
             threshold_strategy,
             city=city,
-            reward_model=reward_model,
         )
     else:
         print(f"\n--- Training RL rounds with triple-task mixed reward for {city} ---")
@@ -2260,7 +2220,6 @@ def train_rl_rounds_with_city_adaptive_weights(
             early_rounds,
             threshold_strategy,
             city=city,
-            reward_model=reward_model,
         )
 
 
@@ -2284,7 +2243,6 @@ def train_rl_rounds_with_single_task_weights(
     early_rounds=7,
     threshold_strategy="dynamic_mean",
     city=None,
-    reward_model="mlp",
 ):
     validate_region_roles(subgraphs, train_ids, "training")
     return train_context_policy(
@@ -2305,7 +2263,6 @@ def train_rl_rounds_with_single_task_weights(
         {"population_r2": 1.0},
         city,
         threshold_strategy,
-        reward_model=reward_model,
     )
 
 
@@ -2332,7 +2289,6 @@ def train_rl_rounds_with_triple_task_weights(
     early_rounds=7,
     threshold_strategy="dynamic_mean",
     city=None,
-    reward_model="mlp",
 ):
     validate_region_roles(subgraphs, train_ids, "training")
     return train_context_policy(
@@ -2353,25 +2309,20 @@ def train_rl_rounds_with_triple_task_weights(
         dict(population_r2=population_weight, housing_r2=housing_weight, gdp_r2=gdp_weight),
         city,
         threshold_strategy,
-        reward_model=reward_model,
     )
 
 
 def compute_population_r2(
-    subgraphs, region_ids, use_weights=False, category_weights=None, poi_categories=None,
-    city=None, reward_model="mlp",
+    subgraphs, region_ids, use_weights=False, category_weights=None, poi_categories=None, city=None
 ):
     # Legacy weight arguments affect selection upstream; they do not reweight BERT pooling.
-    return evaluate_region_contexts(
-        subgraphs, region_ids, city=city, single_task=True, reward_model=reward_model
-    )
+    return evaluate_region_contexts(subgraphs, region_ids, city=city, single_task=True)
 
 
 def compute_triple_task_r2(
-    subgraphs, region_ids, use_weights=False, category_weights=None, poi_categories=None,
-    reward_model="mlp",
+    subgraphs, region_ids, use_weights=False, category_weights=None, poi_categories=None
 ):
-    return evaluate_region_contexts(subgraphs, region_ids, reward_model=reward_model)
+    return evaluate_region_contexts(subgraphs, region_ids)
 
 
 def compute_triple_task_r2_final_test(
@@ -2783,7 +2734,6 @@ def train_context_policy(
     task_weights,
     city=None,
     threshold_strategy="dynamic_mean",
-    reward_model="mlp",
 ):
     validate_region_roles(subgraphs, train_ids, "training")
     if rl_rounds < 1:
@@ -2803,13 +2753,11 @@ def train_context_policy(
         with torch.no_grad():
             if city in ("Singapore", "NYC"):
                 result = compute_population_r2(
-                    subgraphs, train_ids, True, category_weights, poi_categories, city,
-                    reward_model=reward_model,
+                    subgraphs, train_ids, True, category_weights, poi_categories, city
                 )
             else:
                 result = compute_triple_task_r2(
-                    subgraphs, train_ids, True, category_weights, poi_categories,
-                    reward_model=reward_model,
+                    subgraphs, train_ids, True, category_weights, poi_categories
                 )
         return mixed_task_score(result, task_weights)
 
@@ -2939,7 +2887,7 @@ def train_context_policy(
                 norm_mean=mean,
                 norm_std=std,
                 task_weights=task_weights,
-                reward_model=reward_model,
+                reward_model="mlp",
                 alpha_buf=buffer_controller.alpha_buf,
                 beta_buf=buffer_controller.beta_buf,
                 ppo_clip=buffer_controller.ppo_clip,
@@ -2950,7 +2898,7 @@ def train_context_policy(
     return subgraphs, mean, std
 
 
-def evaluate_region_contexts(subgraphs, region_ids, city=None, single_task=False, reward_model="mlp"):
+def evaluate_region_contexts(subgraphs, region_ids, city=None, single_task=False):
     tasks = [("population", "population", "pop")]
     if not single_task:
         tasks += [("housing", "house_price", "house"), ("gdp", "gdp", "gdp")]
@@ -2977,9 +2925,7 @@ def evaluate_region_contexts(subgraphs, region_ids, city=None, single_task=False
             )
         if features:
             features = np.stack(features)
-            statistics = evaluate_repeat_5fold(
-                features, np.array(labels), repeats=5, reward_model=reward_model
-            )
+            statistics = evaluate_mlp_repeat_5fold(features, np.array(labels), repeats=5)
         else:
             statistics = {
                 f"{metric}_{stat}": float("nan")
@@ -3205,12 +3151,7 @@ def main():
         default=False,
         help="Disable LLM instruction during CEM optimization",
     )
-    parser.add_argument(
-        "--reward-model", choices=("mlp", "rf"), default="mlp",
-        help="Regressor for CEM and RL feedback. Frozen vectors are always evaluated with an MLP.",
-    )
     args = parser.parse_args()
-    print(f"Policy reward model: {args.reward_model}")
     if args.w1 != 1 or args.w2 != 1:
         parser.error(
             "Legacy w1/w2 scaling is incompatible with the normalized paper rewards; use alpha_buf/beta_buf for buffer control"
@@ -3549,7 +3490,6 @@ def main():
             rl_topk=rl_topk,
             llm_type=llm_type,
             llm_instruct=llm_instruct,
-            reward_model=args.reward_model,
         )
 
         print(f"\n=== Evaluate Optimized Performance ({city}) ===")
@@ -3562,7 +3502,6 @@ def main():
                 category_weights=optimized_weights,
                 poi_categories=poi_categories,
                 city=city,
-                reward_model=args.reward_model,
             )
 
             print(f"Training set single-task (population) evaluation:")
@@ -3583,7 +3522,6 @@ def main():
                 use_weights=True,
                 category_weights=optimized_weights,
                 poi_categories=poi_categories,
-                reward_model=args.reward_model,
             )
 
             print(f"Training set triple-task evaluation:")
@@ -3612,7 +3550,6 @@ def main():
             w1=w1,
             w2=w2,
             threshold_strategy="dynamic_mean",
-            reward_model=args.reward_model,
         )
 
         avg_buffer = np.mean([subgraphs[rid][2]["buffer"] for rid in rl_train_ids])
@@ -3774,7 +3711,6 @@ def main():
                 category_weights=default_weights,
                 poi_categories=poi_categories,
                 city=city,
-                reward_model=args.reward_model,
             )
 
             print(f"Training set single-task (population) evaluation:")
@@ -3795,7 +3731,6 @@ def main():
                 use_weights=True,
                 category_weights=default_weights,
                 poi_categories=poi_categories,
-                reward_model=args.reward_model,
             )
 
             print(f"Training set triple-task evaluation:")
@@ -3824,7 +3759,6 @@ def main():
             w1=w1,
             w2=w2,
             threshold_strategy="dynamic_mean",
-            reward_model=args.reward_model,
         )
 
         avg_buffer = np.mean([subgraphs[rid][2]["buffer"] for rid in rl_train_ids])

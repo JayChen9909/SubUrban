@@ -30,7 +30,7 @@ bash scripts/prepare.sh Beijing
 
 ## 3. Train and evaluate
 
-Use a fresh output directory for each run. `--reward-model` selects the regressor for CEM and RL feedback (`mlp` by default, or `rf`). The downstream predictor is always an MLP.
+Use a fresh output directory for each run. This release uses MLPs for CEM and RL feedback and for downstream prediction.
 
 ### Joint training with a shared region embedding
 
@@ -41,14 +41,14 @@ python run.py --city Beijing --task joint --output outputs/bj-joint
 python run.py --city Shanghai --task joint --output outputs/sh-joint
 ```
 
-### Reproduce the main tables
+### Single-task training
 
-The main tables use one policy per target, with MLP feedback in Beijing and random forest feedback in Shanghai. Separate policies also let you compare which POI categories each target selects.
+Train a separate policy per target to compare the POI categories selected for each task. The main tables use separate policies. For the original Shanghai training configuration, see commit `917c1d7`.
 
 ```bash
 for task in population housing gdp; do
-  python run.py --city Beijing --task "$task" --reward-model mlp --output "outputs/bj-$task"
-  python run.py --city Shanghai --task "$task" --reward-model rf --output "outputs/sh-$task"
+  python run.py --city Beijing --task "$task" --output "outputs/bj-$task"
+  python run.py --city Shanghai --task "$task" --output "outputs/sh-$task"
 done
 ```
 

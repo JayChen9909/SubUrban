@@ -7,13 +7,10 @@ from unittest.mock import patch
 
 import numpy as np
 import torch
-from sklearn.ensemble import RandomForestRegressor
-from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
-from sklearn.model_selection import KFold
 
 from evaluate import read_split, align, evaluate
 from model.SubUrban_model import (
-    evaluate_repeat_5fold,
+    evaluate_mlp_repeat_5fold,
     make_region_split,
     mixed_task_score,
     sample_hard_selection,
@@ -54,7 +51,6 @@ class ProtocolTests(unittest.TestCase):
     def test_one_hot_policy(self):
         args = commands("Shanghai", "housing", "split.json", False, False)
         for flag, value in {
-            "--reward-model": "mlp",
             "--housing_weight": "1",
             "--population_weight": "0",
             "--gdp_weight": "0",
@@ -77,33 +73,10 @@ class ProtocolTests(unittest.TestCase):
             self.assertAlmostEqual(mixed_task_score(scores, weights), 0.3)
             self.assertEqual(args[args.index("--test_rounds") + 1], "10")
 
-    def test_reward_model(self):
-        args = commands("Shanghai", "housing", "split.json", False, False, reward_model="rf")
-        self.assertEqual(args[args.index("--reward-model") + 1], "rf")
+    def test_mlp_feedback_seeds(self):
         with patch("model.SubUrban_model.evaluate_mlp_5fold_single", return_value=(1, 0, 0)) as mlp:
-            evaluate_repeat_5fold(np.zeros((25, 2)), np.arange(25))
+            evaluate_mlp_repeat_5fold(np.zeros((25, 2)), np.arange(25))
             self.assertEqual([c.kwargs["random_state"] for c in mlp.call_args_list], list(range(5)))
-
-    def test_shanghai_rf_feedback(self):
-        rng = np.random.default_rng(17)
-        x = rng.normal(size=(25, 4)).astype(np.float32)
-        y = 10 + x[:, 1].astype(float)
-        expected = []
-        for seed in range(2):
-            folds = []
-            for train, test in KFold(5, shuffle=True, random_state=seed).split(x):
-                rf = RandomForestRegressor(n_estimators=100, random_state=42, n_jobs=1)
-                pred = rf.fit(x[train], y[train]).predict(x[test])
-                folds.append((
-                    r2_score(y[test], pred),
-                    mean_absolute_error(y[test], pred),
-                    np.sqrt(mean_squared_error(y[test], pred)),
-                ))
-            expected.append(np.mean(folds, axis=0))
-        actual = evaluate_repeat_5fold(x, y, repeats=2, reward_model="rf")
-        for k, values in zip(("r2", "mae", "rmse"), np.array(expected).T):
-            self.assertAlmostEqual(actual[k + "_mean"], np.mean(values))
-            self.assertAlmostEqual(actual[k + "_std"], np.std(values))
 
     def test_filter_and_coverage(self):
         labels = {i: {"population": i} for i in range(32)}
