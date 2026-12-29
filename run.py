@@ -25,12 +25,14 @@ def inputs(root, city):
     ]
 
 
-def commands(city, task, split, offline, smoke):
+def commands(city, task, split, offline, smoke, reward_model="mlp"):
     args = [
         sys.executable,
         str(ROOT / "model/SubUrban_model.py"),
         "--city",
         city,
+        "--reward-model",
+        reward_model,
         "--region_split_path",
         str(split),
         "--split_seed",
@@ -67,6 +69,10 @@ def main():
     p.add_argument("--city", choices=CODES, required=True)
     p.add_argument("--task", choices=TASKS, required=True)
     p.add_argument("--output", type=Path, required=True, help="New directory, one per run")
+    p.add_argument(
+        "--reward-model", choices=("mlp", "rf"), default="mlp",
+        help="Regressor for CEM and RL feedback. Frozen vectors are always evaluated with an MLP.",
+    )
     p.add_argument("--input-root", type=Path, default=ROOT)
     p.add_argument("--split", type=Path, help="Alternative manifest for a custom dataset")
     p.add_argument("--disable-llm", action="store_true", help="Run CEM without LLM guidance")
@@ -96,10 +102,11 @@ def main():
         PYTHONUTF8="1",
         PYTHONHASHSEED="42",
     )
-    cmd = commands(args.city, args.task, split, args.disable_llm, args.smoke)
+    cmd = commands(args.city, args.task, split, args.disable_llm, args.smoke, args.reward_model)
     config = dict(
         city=args.city,
         task=args.task,
+        reward_model=args.reward_model,
         smoke=args.smoke,
         paper_ids=args.split is None,
         llm_model=None if "--disable_llm" in cmd else env["SUBURBAN_OPENAI_MODEL"],

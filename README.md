@@ -30,9 +30,16 @@ bash scripts/prepare.sh Beijing
 
 ## 3. Train and evaluate
 
+Train a separate policy for each city and task. For the paper's Beijing and Shanghai runs, use MLP feedback in Beijing and random forest feedback in Shanghai.
+
 ```bash
-python run.py --city Beijing --task population --output outputs/bj-pop
+for task in population housing gdp; do
+  python run.py --city Beijing --task "$task" --reward-model mlp --output "outputs/bj-$task"
+  python run.py --city Shanghai --task "$task" --reward-model rf --output "outputs/sh-$task"
+done
 ```
+
+`--reward-model` defaults to `mlp` and controls only the CEM and RL feedback. Both settings use an MLP for downstream evaluation.
 
 Use a new output directory for each run. With prepared inputs, add `--disable-llm` for the unguided CEM ablation.
 
@@ -41,6 +48,6 @@ Use a new output directory for each run. With prepared inputs, add `--disable-ll
 | `Beijing`, `Shanghai` | `population`, `housing`, `gdp` |
 | `Singapore`, `NYC` | `population` |
 
-Each run uses the [fixed 10%/90% split](splits/) for policy training and downstream evaluation. Read `metrics.json` for MAE, RMSE and R² from five-fold MLP evaluation across five seeds.
+Each run uses the [fixed 10%/90% split](splits/). See `config.json` for the run settings and `metrics.json` for MAE, RMSE and R² over five folds and five seeds.
 
 [Singapore GDP using population embeddings](data/README.md#singapore-gdp-transfer) · [Baseline evaluation](baselines/README.md)
